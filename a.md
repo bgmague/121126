@@ -1,70 +1,181 @@
-## What This Project Does
+# -*- coding: utf-8 -*-
+# Recipe 0: edw_all_cells -> EDW_RAW (valid cells) + EDW_RAW_REJECTS (failed cells, with reasons).
+# Chunked so the extract is never loaded whole. The trainer reads EDW_RAW only.
+import dataiku
+import pandas as pd
+import json
 
-This project supports Cockpit developers and the EDW team as they move from a business data need to trusted EDW data that can be used in an agent.
+INPUT_DATASET = "edw_all_cells"
+OUTPUT_DATASET = "EDW_RAW"
+REJECT_DATASET = "EDW_RAW_REJECTS"
+CHUNK_SIZE = 50000
 
-The project has two Cockpit capabilities and one internal toolkit:
+# EDW_RAW text columns are TEXT(16777216) in Snowflake (DR_STRUCTURE.csv).
+TEXT_MAX_LEN = 16777216
+MAX_LEN_BY_COL = {c: TEXT_MAX_LEN for c in (
+    "file_rel_path", "parent_folder", "file_name", "extension", "file_sha1", "sheet_name",
+    "column_letter", "cell_address", "cell_value", "cell_value_type", "cell_formula",
+    "formula_cached_value", "merged_range", "merged_anchor", "cell_comment", "hyperlink",
+    "number_format",
+)}
 
-- **Data Readiness** is the EDW discovery and readiness capability. It helps users find trusted EDW data, understand definitions and lineage, assess readiness, and, when needed, get assisted mapping from source inputs such as fields, extracts, Data IDs or requirements into likely EDW targets.
-- **Data Scoping** is the workflow and status capability. It tracks requirements, records mapping and readiness work, routes EDW team requests, and shows progress from identified need to confirmed delivery.
-- **Trainer toolkit** is an internal development utility. It is used to research new data sources, prepare mapping and training material, and benchmark mapping accuracy.
+DATETIME_COLS = ["file_modified_utc", "extracted_at_utc"]
 
-## Product Positioning
+INPUT_COLUMNS = [
+    "file_rel_path","parent_folder","file_name","extension","file_size_bytes",
+    "file_modified_utc","file_sha1","sheet_index","sheet_name","sheet_hidden",
+    "sheet_max_row","sheet_max_col","row_number","column_number","column_letter",
+    "cell_address","cell_value","cell_value_type","cell_formula","formula_cached_value",
+    "is_formula","is_merged","merged_range","merged_anchor","cell_comment",
+    "hyperlink","number_format","extracted_at_utc"
+]
 
-The project is **discovery-first with assisted mapping**.
+REJECT_EXTRA_COLS = ["reject_reason", "reject_details_json", "chunk_id"]
 
-That means **Data Readiness** starts by helping a user discover and understand EDW data that already exists:
-- what data is available
-- what a field or object means
-- how it is built
-- whether it is ready to use
-- where it should be used
+def normalize_chunk(df):
+    df = df.copy()
 
-When the user starts from something outside EDW, such as a source field, extract column, Data ID or requirement, Data Readiness can also provide **assisted mapping**:
-- suggest likely EDW matches
-- show evidence and confidence for each suggestion
-- distinguish trusted matches from close matches that need verification
-- make clear when a field still needs EDW-team review
+    missing = [c for c in INPUT_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"Missing expected input columns: {missing}")
 
-Data Readiness does not present a weak match as found. If current EDW knowledge does not support a confident answer, the next step moves to **Data Scoping**, which owns the governed workflow and status tracking for follow-up work.
+    df = df[INPUT_COLUMNS]
 
-## Why This Split Exists
+    raw_datetime = {}
+    for col in DATETIME_COLS:
+        raw_datetime[col] = df[col].copy()
+        df[col] = pd.to_datetime(df[col], errors="coerce")
 
-The two capabilities serve different jobs:
+    for col in ["sheet_hidden", "is_formula", "is_merged"]:
+        if col in df.columns:
+            df[col] = df[col].astype("boolean")
 
-- **Data Readiness** answers discovery and readiness questions, and helps users connect outside inputs to likely EDW targets.
-- **Data Scoping** owns the governed workflow once work needs to be tracked, assigned, updated or handed off.
+    return df, raw_datetime
 
-This split keeps discovery fast and self-service while preserving a clear system of record for unresolved mapping work, EDW requests and delivery status.
+def validate_chunk(df, raw_datetime, chunk_id):
+    reject_details = {idx: [] for idx in df.index}
+    reject_mask = pd.Series(False, index=df.index)
 
-## Primary Users
+    for col, max_len in MAX_LEN_BY_COL.items():
+        if col not in df.columns:
+            continue
 
-In priority order, the project serves:
+        non_null = df[col].notna()
+        lengths = pd.Series(0, index=df.index, dtype="int64")
+        lengths.loc[non_null] = df.loc[non_null, col].astype(str).str.len()
 
-1. **Agent developers**, who start from business requirements and need to find the right EDW data quickly.
-2. **EDW team members**, who confirm sources, resolve unmapped needs and improve the quality of mappings over time.
-3. **Data scoping analysts, managers and leads**, who need visibility into status, blockers and planned delivery.
+        too_long = lengths > max_len
+        if too_long.any():
+            reject_mask = reject_mask | too_long
+            for idx in df.index[too_long]:
+                reject_details[idx].append({
+                    "column": col,
+                    "rule": "max_length",
+                    "max_len": int(max_len),
+                    "actual_len": int(lengths.loc[idx])
+                })
 
-## Current and Planned Use
+    for col in DATETIME_COLS:
+        original_non_null = raw_datetime[col].notna()
+        invalid_dt = original_non_null & df[col].isna()
+        if invalid_dt.any():
+            reject_mask = reject_mask | invalid_dt
+            for idx in df.index[invalid_dt]:
+                reject_details[idx].append({
+                    "column": col,
+                    "rule": "invalid_datetime"
+                })
 
-Today, the strongest fit for the project is helping users:
-- find EDW fields and objects
-- inspect field meaning, lineage and readiness
-- compare likely matches for a source field or column
-- identify when a need is already covered versus when it still needs follow-up
+    valid_df = df.loc[~reject_mask].copy()
+    reject_df = df.loc[reject_mask].copy()
 
-Planned enhancements extend that same model:
-- assisted mapping from attached extracts
-- mapping from Data IDs, agents and later business golden prompts
-- governed hand-offs and tracker updates through Cockpit actions
-- broader status visibility through chat, charts, radar alerts and dashboard pins
+    if len(reject_df) > 0:
+        reject_df["reject_reason"] = "validation_failed"
+        reject_df["reject_details_json"] = [
+            json.dumps(reject_details[idx]) for idx in reject_df.index
+        ]
+        reject_df["chunk_id"] = chunk_id
 
-## Success Measures
+    return valid_df, reject_df
 
-The project is intended to improve:
-- **speed**: developers reach the right EDW data faster
-- **self-service**: developers and the EDW team answer more questions without manual back-and-forth
-- **governance**: answers stay grounded in EDW metadata and confirmed workflow
-- **tracker quality**: tracked work reflects what the team is actually doing
-- **mapping quality**: assisted mapping improves against known team mappings over time
+def coerce_for_output(df):
+    df = df.copy()
 
-For the first showcase, the proof point is **extract to mapping**, measured by top-match agreement against the team’s existing mappings and reviewed column by column by the EDW team.
+    for col in MAX_LEN_BY_COL:
+        if col in df.columns:
+            # astype(object): an all-null text column in the first chunk would otherwise stay
+            # float64, and EDW_RAW would be created with that column as FLOAT.
+            df[col] = df[col].astype(object).where(df[col].isna(), df[col].astype(str))
+
+    numeric_cols = [
+        "file_size_bytes", "sheet_index", "sheet_max_row", "sheet_max_col",
+        "row_number", "column_number"
+    ]
+    for col in numeric_cols:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    return df
+
+print("Starting production-safe chunked load")
+
+inp = dataiku.Dataset(INPUT_DATASET)
+good_out = dataiku.Dataset(OUTPUT_DATASET)
+reject_out = dataiku.Dataset(REJECT_DATASET)
+
+good_writer = None
+reject_writer = None
+
+total_in = 0
+total_good = 0
+total_reject = 0
+chunk_id = 0
+
+try:
+    for chunk in inp.iter_dataframes(chunksize=CHUNK_SIZE):
+        chunk_id += 1
+        total_in += len(chunk)
+        print(f"[chunk {chunk_id}] read={len(chunk)} cumulative_input={total_in}")
+
+        chunk, raw_datetime = normalize_chunk(chunk)
+        valid_df, reject_df = validate_chunk(chunk, raw_datetime, chunk_id)
+
+        valid_df = coerce_for_output(valid_df)
+        reject_df = coerce_for_output(reject_df)
+
+        print(f"[chunk {chunk_id}] valid={len(valid_df)} reject={len(reject_df)}")
+
+        if good_writer is None:
+            schema_df = valid_df.head(0) if len(valid_df) > 0 else coerce_for_output(chunk.head(0))
+            good_out.write_schema_from_dataframe(schema_df)
+            good_writer = good_out.get_writer()
+            print(f"[chunk {chunk_id}] initialized {OUTPUT_DATASET}")
+
+        if reject_writer is None:
+            reject_schema_df = pd.DataFrame(columns=INPUT_COLUMNS + REJECT_EXTRA_COLS)
+            reject_out.write_schema_from_dataframe(reject_schema_df)
+            reject_writer = reject_out.get_writer()
+            print(f"[chunk {chunk_id}] initialized {REJECT_DATASET}")
+
+        if len(valid_df) > 0:
+            good_writer.write_dataframe(valid_df)
+            total_good += len(valid_df)
+
+        if len(reject_df) > 0:
+            reject_writer.write_dataframe(reject_df)
+            total_reject += len(reject_df)
+
+        print(
+            f"[chunk {chunk_id}] wrote good={len(valid_df)} reject={len(reject_df)} "
+            f"cumulative_good={total_good} cumulative_reject={total_reject}"
+        )
+
+    print(f"Finished load input={total_in} good={total_good} reject={total_reject}")
+
+finally:
+    if good_writer is not None:
+        good_writer.close()
+        print(f"Closed writer for {OUTPUT_DATASET}")
+    if reject_writer is not None:
+        reject_writer.close()
+        print(f"Closed writer for {REJECT_DATASET}")
