@@ -1,12 +1,45 @@
-import dataiku, sys, importlib.metadata as md
-c = dataiku.api_client()
-print("Python:", sys.version.split()[0])
-for e in c.list_code_envs():
-    print(e.get("envLang"), e.get("envName"), e.get("deploymentMode"), e.get("owner"))
-try:
-    d = c.get_code_env("PYTHON", "INTERNAL_retrieval_augmented_generation_v1").get_definition()
-    print("Requested pkgs:\n", d.get("specPackageList", ""))
-    print("Interpreter:", d.get("desc", {}).get("pythonInterpreter"))
-except Exception as ex:
-    print("Definition not readable:", type(ex).__name__)
-print(sorted(f"{x.metadata['Name']}=={x.version}" for x in md.distributions()))
+Python: 3.11.13
+PYTHON INTERNAL_databricks_utils_v1 DSS_INTERNAL
+PYTHON INTERNAL_document_extraction_v1 DSS_INTERNAL
+PYTHON INTERNAL_document_templating_v1 DSS_INTERNAL
+PYTHON INTERNAL_huggingface_local_v1 DSS_INTERNAL
+PYTHON INTERNAL_image_classification_v1 DSS_INTERNAL
+PYTHON INTERNAL_object_detection_v1 DSS_INTERNAL
+PYTHON INTERNAL_pii_detection_v1 DSS_INTERNAL
+PYTHON INTERNAL_proxy_models_v1 DSS_INTERNAL
+PYTHON INTERNAL_retrieval_augmented_generation_v1 DSS_INTERNAL
+PYTHON PY311_SSIOP DESIGN_MANAGED
+PYTHON base-codeenv DESIGN_MANAGED
+PYTHON bedrock_test DESIGN_MANAGED
+PYTHON general_webapp_backend DESIGN_MANAGED
+PYTHON plugin_admin-toolkit_managed_1 PLUGIN_MANAGED
+PYTHON plugin_agent-connect_managed PLUGIN_MANAGED
+PYTHON plugin_agent-hub_managed PLUGIN_MANAGED
+PYTHON plugin_api-connect_managed PLUGIN_MANAGED
+PYTHON plugin_azure-entraid-helper_managed PLUGIN_MANAGED
+PYTHON plugin_custom-bedrock_managed PLUGIN_MANAGED
+PYTHON plugin_dataiku-pulse_managed PLUGIN_MANAGED
+PYTHON plugin_eks-clusters_managed PLUGIN_MANAGED
+PYTHON plugin_multisheet-excel-export_managed PLUGIN_MANAGED
+PYTHON plugin_sap-connect_managed PLUGIN_MANAGED
+PYTHON plugin_semantic-models-lab_managed PLUGIN_MANAGED
+PYTHON plugin_semantic-models-lab_managed_1 PLUGIN_MANAGED
+PYTHON plugin_sendmail_managed PLUGIN_MANAGED
+PYTHON plugin_splunk_managed PLUGIN_MANAGED
+PYTHON plugin_traces-explorer_managed PLUGIN_MANAGED
+PYTHON plugin_traces-explorer_managed_1 PLUGIN_MANAGED
+PYTHON plugin_visual-edit_managed PLUGIN_MANAGED
+PYTHON pp_fastapi DESIGN_MANAGED
+PYTHON py311_buyer DESIGN_MANAGED
+PYTHON py311_fastapi DESIGN_MANAGED
+PYTHON py311_market_research DESIGN_MANAGED
+PYTHON py311_planner DESIGN_MANAGED
+PYTHON py311_rno DESIGN_MANAGED
+PYTHON py313_dash DESIGN_MANAGED
+PYTHON py_312_agent_eval DESIGN_MANAGED
+PYTHON py_saml DESIGN_MANAGED
+PYTHON rbo_py DESIGN_MANAGED
+PYTHON test DESIGN_MANAGED
+Requested pkgs: ['# The TEXT_EMBEDDING_EXTRACTION package preset is copied from this list', '# Remember to bump the TEXT_EMBEDDING_EXTRACTION code env preset version when updating this list', "langchain==1.1.3; python_version >= '3.10'", "langchain-classic==1.0.1; python_version >= '3.10'", "langchain==0.3.27; python_version < '3.10'", "langchain-community==0.4.1; python_version >= '3.10'", "langchain-community==0.3.27; python_version < '3.10'", "langchain-core==0.3.81; python_version < '3.10'", 'pydantic==2.12.4', "langchain-elasticsearch==1.0.0; python_version >= '3.10'", "langchain-elasticsearch==0.3.0; python_version < '3.10'", 'opensearch-py==2.8.0  # for elasticsearch vector store', 'langchain-pinecone==0.2.13', 'pinecone==6.0.2', 'azure-core==1.38.0  # for Azure AI search vector store', 'azure-identity==1.17.1  # for Azure AI search vector store', 'azure-search-documents==11.6.0  # for Azure AI search vector store', 'faiss-cpu==1.9.0.post1', "langchain_qdrant==1.1.0; python_version >= '3.10'", "langchain_qdrant==0.2.0; python_version < '3.10'", 'qdrant-client==1.16.0', "langchain-chroma==0.2.6; python_version >= '3.13'", "langchain-chroma==0.2.3; python_version < '3.13'", "chromadb==1.1.0; python_version >= '3.13'", "chromadb==0.5.13; python_version >= '3.10' and python_version < '3.13'", "chromadb==0.5.3; python_version < '3.10'  # bug with 0.5.4 and 0.5.5: broken compatibility with pydantic<2", 'pysqlite3-binary==0.5.4; platform_system == "Linux"  # only available on (and required for) Linux OS, used for the RH8 chromaDB monkeypatch', 'langchain-google-vertexai==2.1.2  # for Vertex AI vector store', 'google-cloud-aiplatform==1.133.0  # for Vertex AI vector store', 'google-cloud-storage==2.18.2  # for Vertex AI vector store (to get region bucket)', 'google-auth==2.47.0  # for Vertex AI vector store (to get region bucket)', "langchain-milvus==0.2.1; python_version < '3.10'    # Milvus vector store", "langchain-milvus==0.3.3; python_version >= '3.10'   # Milvus vector store", 'pymilvus==2.6.6         # Milvus vector store', 'milvus-lite==2.5.1; platform_system != "Windows"    # Not available on Windows', 'unidecode==1.4.0', "setuptools<82; python_version >= '3.12' # Required for Milvus on Python 3.12+ due to a dependency of pymilvus", 'boto3==1.35.12           # AWS Auth support', 'requests-aws4auth==1.3.1 # AWS Auth support', 'langsmith==0.3.45', '# RAG guardrails packages', 'ragas==0.2.12', 'scipy>=1.13,<1.17', "scikit-learn>=1.0,<1.6; python_version <= '3.10'", "scikit-learn>=1.1,<1.6; python_version >= '3.11'"]
+Interpreter: PYTHON311
+['Bottleneck==1.6.0', 'Events==0.5', 'PyJWT==2.12.1', 'PyPika==0.51.1', 'PyYAML==6.0.3', 'Pygments==2.20.0', 'SQLAlchemy==2.0.49', 'Unidecode==1.4.0', 'aiohappyeyeballs==2.6.1', 'aiohttp==3.13.5', 'aiosignal==1.4.0', 'annotated-doc==0.0.4', 'annotated-types==0.7.0', 'anyio==4.13.0', 'appdirs==1.4.4', 'asgiref==3.11.1', 'asttokens==3.0.1', 'attrs==26.1.0', 'azure-common==1.1.28', 'azure-core==1.38.0', 'azure-identity==1.17.1', 'azure-search-documents==11.6.0', 'backcall==0.2.0', 'backoff==2.2.1', 'bcrypt==5.0.0', 'boto3==1.35.12', 'botocore==1.35.99', 'build==1.4.4', 'certifi==2026.5.20', 'cffi==2.0.0', 'charset-normalizer==3.4.7', 'chroma-hnswlib==0.7.6', 'chromadb==0.5.13', 'click==8.4.1', 'comm==0.2.3', 'cryptography==48.0.0', 'dataclasses-json==0.6.7', 'datasets==4.8.5', 'debugpy==1.8.20', 'decorator==5.1.1', 'dill==0.4.1', 'diskcache==5.6.3', 'distro==1.9.0', 'docstring_parser==0.18.0', 'durationpy==0.10', 'elastic-transport==8.17.1', 'elasticsearch==8.19.3', 'executing==2.2.1', 'faiss-cpu==1.9.0.post1', 'fastapi==0.136.1', 'filelock==3.29.0', 'flatbuffers==25.12.19', 'frozenlist==1.8.0', 'fsspec==2026.2.0', 'google-api-core==2.30.3', 'google-auth==2.47.0', 'google-cloud-aiplatform==1.133.0', 'google-cloud-bigquery==3.41.0', 'google-cloud-core==2.5.1', 'google-cloud-resource-manager==1.17.0', 'google-cloud-storage==2.18.2', 'google-crc32c==1.8.0', 'google-genai==1.68.0', 'google-resumable-media==2.8.2', 'googleapis-common-protos==1.74.0', 'greenlet==3.5.0', 'grpc-google-iam-v1==0.14.4', 'grpcio-status==1.80.0', 'grpcio==1.80.0', 'h11==0.16.0', 'h2==4.3.0', 'hf-xet==1.4.3', 'hpack==4.1.0', 'httpcore==1.0.9', 'httptools==0.7.1', 'httpx-sse==0.4.3', 'httpx==0.28.1', 'huggingface_hub==1.12.0', 'hyperframe==6.1.0', 'idna==3.16', 'importlib_metadata==8.7.1', 'importlib_resources==7.1.0', 'ipykernel==6.23.3', 'ipython-genutils==0.2.0', 'ipython==8.12.3', 'isodate==0.7.2', 'jedi==0.20.0', 'jiter==0.14.0', 'jmespath==1.1.0', 'joblib==1.5.3', 'jsonpatch==1.33', 'jsonpointer==3.1.1', 'jupyter-client==6.1.12', 'jupyter_core==4.12.0', 'kubernetes==35.0.0', 'langchain-chroma==0.2.3', 'langchain-classic==1.0.1', 'langchain-community==0.4.1', 'langchain-core==1.3.3', 'langchain-elasticsearch==1.0.0', 'langchain-google-vertexai==2.1.2', 'langchain-milvus==0.3.3', 'langchain-openai==1.2.1', 'langchain-pinecone==0.2.13', 'langchain-protocol==0.0.15', 'langchain-qdrant==1.1.0', 'langchain-text-splitters==1.1.2', 'langchain==1.1.3', 'langgraph-checkpoint==4.0.3', 'langgraph-prebuilt==1.0.13', 'langgraph-sdk==0.3.14', 'langgraph==1.0.10', 'langsmith==0.3.45', 'markdown-it-py==4.0.0', 'marshmallow==3.26.2', 'matplotlib-inline==0.2.2', 'mdurl==0.1.2', 'milvus-lite==2.5.1', 'mmh3==5.2.1', 'msal-extensions==1.3.1', 'msal==1.36.0', 'multidict==6.7.1', 'multiprocess==0.70.19', 'mypy_extensions==1.1.0', 'nest-asyncio==1.6.0', 'notebook==6.4.9-dku-14.6-0', 'numexpr==2.14.1', 'numpy==2.3.5', 'oauthlib==3.3.1', 'onnxruntime==1.25.0', 'openai==2.32.0', 'opensearch-py==2.8.0', 'opentelemetry-api==1.41.1', 'opentelemetry-exporter-otlp-proto-common==1.41.1', 'opentelemetry-exporter-otlp-proto-grpc==1.41.1', 'opentelemetry-instrumentation-asgi==0.62b1', 'opentelemetry-instrumentation-fastapi==0.62b1', 'opentelemetry-instrumentation==0.62b1', 'opentelemetry-proto==1.41.1', 'opentelemetry-sdk==1.41.1', 'opentelemetry-semantic-conventions==0.62b1', 'opentelemetry-util-http==0.62b1', 'orjson==3.11.9', 'ormsgpack==1.12.2', 'overrides==7.7.0', 'packaging==26.2', 'pandas==2.3.3', 'parso==0.8.7', 'pexpect==4.8.0', 'pickleshare==0.7.5', 'pinecone-plugin-interface==0.0.7', 'pinecone==6.0.2', 'pip==25.3', 'portalocker==3.2.0', 'posthog==5.4.0', 'prompt_toolkit==3.0.52', 'propcache==0.4.1', 'proto-plus==1.27.2', 'protobuf==6.33.6', 'psutil==7.2.2', 'ptyprocess==0.7.0', 'pure_eval==0.2.3', 'pyarrow==21.0.0', 'pyasn1==0.6.3', 'pyasn1_modules==0.4.2', 'pycparser==3.0', 'pydantic-settings==2.14.0', 'pydantic==2.12.4', 'pydantic_core==2.41.5', 'pymilvus==2.6.6', 'pyproject_hooks==1.2.0', 'pyspark==3.5.8', 'pysqlite3-binary==0.5.4', 'python-dateutil==2.9.0.post0', 'python-dotenv==1.2.2', 'pytz==2026.2', 'pyzmq==25.1.2', 'qdrant-client==1.16.0', 'ragas==0.2.12', 'regex==2026.4.4', 'requests-aws4auth==1.3.1', 'requests-oauthlib==2.0.0', 'requests-toolbelt==1.0.0', 'requests==2.34.2', 'rich==15.0.0', 'rsa==4.9.1', 's3transfer==0.10.4', 'scikit-learn==1.5.2', 'scipy==1.16.3', 'setuptools==80.9.0', 'shellingham==1.5.4', 'simplegeneric==0.8.1', 'simsimd==6.5.16', 'six==1.17.0', 'sniffio==1.3.1', 'stack-data==0.6.3', 'starlette==1.0.0', 'tenacity==9.1.4', 'threadpoolctl==3.6.0', 'tiktoken==0.12.0', 'tokenizers==0.23.1', 'tornado==6.5.5', 'tqdm==4.67.3', 'traitlets==5.9.0', 'typer==0.25.0', 'typing-inspect==0.9.0', 'typing-inspection==0.4.2', 'typing_extensions==4.15.0', 'tzdata==2026.2', 'urllib3==2.7.0', 'uuid_utils==0.14.1', 'uvicorn==0.46.0', 'uvloop==0.22.1', 'validators==0.35.0', 'watchfiles==1.1.1', 'wcwidth==0.7.0', 'websocket-client==1.9.0', 'websockets==16.0', 'wrapt==2.1.2', 'xxhash==3.7.0', 'yarl==1.23.0', 'zipp==3.23.1', 'zstandard==0.23.0']
