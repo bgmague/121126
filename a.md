@@ -1,181 +1,179 @@
-# -*- coding: utf-8 -*-
-# Recipe 0: edw_all_cells -> EDW_RAW (valid cells) + EDW_RAW_REJECTS (failed cells, with reasons).
-# Chunked so the extract is never loaded whole. The trainer reads EDW_RAW only.
-import dataiku
-import pandas as pd
-import json
+EDW SCHEMA:
+SRC_SAPECC_ARP
+Table Names:
+TV_DD03L, DD02L, DD03L, DD04T, DD04L
 
-INPUT_DATASET = "edw_all_cells"
-OUTPUT_DATASET = "EDW_RAW"
-REJECT_DATASET = "EDW_RAW_REJECTS"
-CHUNK_SIZE = 50000
+SAP CUSTOM TCODE SYNTAX:
+Table Header	Predicted Alignment
+YAF	Aftermarket (Repairs)
+YAS	Aftermarket (Repairs)
+YQM	Quality
+YSC	Supply Chain
+YOM	Order Management
+YOC	Order Management
+YPS	Project Systems/Engineering
+YMF	Manufacturing
+YCA	Cross Application
+YFI	Finance
+YRP	Manufacturing
+YRC	Supply Chain
+YRD	Requirement to Distribution
 
-# EDW_RAW text columns are TEXT(16777216) in Snowflake (DR_STRUCTURE.csv).
-TEXT_MAX_LEN = 16777216
-MAX_LEN_BY_COL = {c: TEXT_MAX_LEN for c in (
-    "file_rel_path", "parent_folder", "file_name", "extension", "file_sha1", "sheet_name",
-    "column_letter", "cell_address", "cell_value", "cell_value_type", "cell_formula",
-    "formula_cached_value", "merged_range", "merged_anchor", "cell_comment", "hyperlink",
-    "number_format",
-)}
+SQL Once we get access to the tables:
 
-DATETIME_COLS = ["file_modified_utc", "extracted_at_utc"]
+SELECT
 
-INPUT_COLUMNS = [
-    "file_rel_path","parent_folder","file_name","extension","file_size_bytes",
-    "file_modified_utc","file_sha1","sheet_index","sheet_name","sheet_hidden",
-    "sheet_max_row","sheet_max_col","row_number","column_number","column_letter",
-    "cell_address","cell_value","cell_value_type","cell_formula","formula_cached_value",
-    "is_formula","is_merged","merged_range","merged_anchor","cell_comment",
-    "hyperlink","number_format","extracted_at_utc"
-]
+    d3.TABNAME    AS "Table Name",
 
-REJECT_EXTRA_COLS = ["reject_reason", "reject_details_json", "chunk_id"]
+    d2.TABCLASS   AS "Table Class",
 
-def normalize_chunk(df):
-    df = df.copy()
+    d2.CONTFLAG	  AS "Delivery Class",
 
-    missing = [c for c in INPUT_COLUMNS if c not in df.columns]
-    if missing:
-        raise ValueError(f"Missing expected input columns: {missing}")
+    d2.APPLCLASS  AS "Application Class",
 
-    df = df[INPUT_COLUMNS]
+    d3.FIELDNAME  AS "Technical Field Name",
 
-    raw_datetime = {}
-    for col in DATETIME_COLS:
-        raw_datetime[col] = df[col].copy()
-        df[col] = pd.to_datetime(df[col], errors="coerce")
+    d3.KEYFLAG    AS "Key Field",
 
-    for col in ["sheet_hidden", "is_formula", "is_merged"]:
-        if col in df.columns:
-            df[col] = df[col].astype("boolean")
+    d3.ROLLNAME   AS "Data Element",
 
-    return df, raw_datetime
+    d3.DATATYPE   AS "Data Type",
 
-def validate_chunk(df, raw_datetime, chunk_id):
-    reject_details = {idx: [] for idx in df.index}
-    reject_mask = pd.Series(False, index=df.index)
+    d3.LENG       AS "Length",
 
-    for col, max_len in MAX_LEN_BY_COL.items():
-        if col not in df.columns:
-            continue
+    d4.DDTEXT     AS "Field Description",
 
-        non_null = df[col].notna()
-        lengths = pd.Series(0, index=df.index, dtype="int64")
-        lengths.loc[non_null] = df.loc[non_null, col].astype(str).str.len()
+    d4.SCRTEXT_M  AS "Field Name"
 
-        too_long = lengths > max_len
-        if too_long.any():
-            reject_mask = reject_mask | too_long
-            for idx in df.index[too_long]:
-                reject_details[idx].append({
-                    "column": col,
-                    "rule": "max_length",
-                    "max_len": int(max_len),
-                    "actual_len": int(lengths.loc[idx])
-                })
+FROM YARPLT.DD03L d3
 
-    for col in DATETIME_COLS:
-        original_non_null = raw_datetime[col].notna()
-        invalid_dt = original_non_null & df[col].isna()
-        if invalid_dt.any():
-            reject_mask = reject_mask | invalid_dt
-            for idx in df.index[invalid_dt]:
-                reject_details[idx].append({
-                    "column": col,
-                    "rule": "invalid_datetime"
-                })
+LEFT JOIN YARPLT.DD04T d4
 
-    valid_df = df.loc[~reject_mask].copy()
-    reject_df = df.loc[reject_mask].copy()
+       ON d3.ROLLNAME = d4.ROLLNAME
 
-    if len(reject_df) > 0:
-        reject_df["reject_reason"] = "validation_failed"
-        reject_df["reject_details_json"] = [
-            json.dumps(reject_details[idx]) for idx in reject_df.index
-        ]
-        reject_df["chunk_id"] = chunk_id
+      AND d4.DDLANGUAGE = 'E'
 
-    return valid_df, reject_df
+LEFT JOIN YARPLT.DD02L d2
 
-def coerce_for_output(df):
-    df = df.copy()
+       ON d3.TABNAME = d2.TABNAME
 
-    for col in MAX_LEN_BY_COL:
-        if col in df.columns:
-            # astype(object): an all-null text column in the first chunk would otherwise stay
-            # float64, and EDW_RAW would be created with that column as FLOAT.
-            df[col] = df[col].astype(object).where(df[col].isna(), df[col].astype(str))
+WHERE d3.ROLLNAME IS NOT NULL
 
-    numeric_cols = [
-        "file_size_bytes", "sheet_index", "sheet_max_row", "sheet_max_col",
-        "row_number", "column_number"
-    ]
-    for col in numeric_cols:
-        if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
+  AND d3.ROLLNAME <> ''
 
-    return df
+  AND d2.TABCLASS IN ('TRANSP','VIEW')
 
-print("Starting production-safe chunked load")
+  AND d3.TABNAME IN (
 
-inp = dataiku.Dataset(INPUT_DATASET)
-good_out = dataiku.Dataset(OUTPUT_DATASET)
-reject_out = dataiku.Dataset(REJECT_DATASET)
+        'ADRC','ANLA','ANLB','ANLC','AUSP',
 
-good_writer = None
-reject_writer = None
+        'BNKA','BUT000','BUT020','BUT021_FS',
 
-total_in = 0
-total_good = 0
-total_reject = 0
-chunk_id = 0
+        'CABN','CAWN','CEPC','CEPCT','CRCA',
 
-try:
-    for chunk in inp.iter_dataframes(chunksize=CHUNK_SIZE):
-        chunk_id += 1
-        total_in += len(chunk)
-        print(f"[chunk {chunk_id}] read={len(chunk)} cumulative_input={total_in}")
+        'CRHD','CSKA','CSKB','CSKS','CSKT',
 
-        chunk, raw_datetime = normalize_chunk(chunk)
-        valid_df, reject_df = validate_chunk(chunk, raw_datetime, chunk_id)
+        'EINA','EINE','EKKO','EKPO','EQKT',
 
-        valid_df = coerce_for_output(valid_df)
-        reject_df = coerce_for_output(reject_df)
+        'EQUI','KLAH','KNA1','KNB1','KNB5',
 
-        print(f"[chunk {chunk_id}] valid={len(valid_df)} reject={len(reject_df)}")
+        'KNBK','KNKA','KNKK','KNVV','KSML',
 
-        if good_writer is None:
-            schema_df = valid_df.head(0) if len(valid_df) > 0 else coerce_for_output(chunk.head(0))
-            good_out.write_schema_from_dataframe(schema_df)
-            good_writer = good_out.get_writer()
-            print(f"[chunk {chunk_id}] initialized {OUTPUT_DATASET}")
+        'KSSK','LFA1','LFB1','LFB5','LFBK',
 
-        if reject_writer is None:
-            reject_schema_df = pd.DataFrame(columns=INPUT_COLUMNS + REJECT_EXTRA_COLS)
-            reject_out.write_schema_from_dataframe(reject_schema_df)
-            reject_writer = reject_out.get_writer()
-            print(f"[chunk {chunk_id}] initialized {REJECT_DATASET}")
+        'LFC1','LFM1','MAKT','MAPL','MARA',
 
-        if len(valid_df) > 0:
-            good_writer.write_dataframe(valid_df)
-            total_good += len(valid_df)
+        'MARC','MARD','MARM','MAST','MBEW',
 
-        if len(reject_df) > 0:
-            reject_writer.write_dataframe(reject_df)
-            total_reject += len(reject_df)
+        'MCHA','MCHB','MDKP','MDTB','MDVM',
 
-        print(
-            f"[chunk {chunk_id}] wrote good={len(valid_df)} reject={len(reject_df)} "
-            f"cumulative_good={total_good} cumulative_reject={total_reject}"
-        )
+        'MLAN','MVKE','PLKO','PLPO','QMEL',
 
-    print(f"Finished load input={total_in} good={total_good} reject={total_reject}")
+        'SKA1','SKAT','SKB1','STKO','STPO',
 
-finally:
-    if good_writer is not None:
-        good_writer.close()
-        print(f"Closed writer for {OUTPUT_DATASET}")
-    if reject_writer is not None:
-        reject_writer.close()
-        print(f"Closed writer for {REJECT_DATASET}")
+        'T001','T001L','T001W','T012','T012K',
+
+        'T399A','YOMT_SBU_CBT'
+
+  )
+
+ORDER BY d3.TABNAME, d3.POSITION;
+ 
+SELECT
+
+    d3.TABNAME    AS "Table Name",
+
+    d2.TABCLASS   AS "Table Class",
+
+    d2.CONTFLAG	  AS "Delivery Class",
+
+    d2.APPLCLASS  AS "Application Class",
+
+    d3.FIELDNAME  AS "Technical Field Name",
+
+    d3.KEYFLAG    AS "Key Field",
+
+    d3.ROLLNAME   AS "Data Element",
+
+    d3.DATATYPE   AS "Data Type",
+
+    d3.LENG       AS "Length",
+
+    d4.DDTEXT     AS "Field Description",
+
+    d4.SCRTEXT_M  AS "Field Name"
+
+FROM DD03L d3
+
+LEFT JOIN DD04T d4
+
+       ON d3.ROLLNAME = d4.ROLLNAME
+
+      AND d4.DDLANGUAGE = 'E'
+
+LEFT JOIN EDW.SRC_SAPECC_AEP.DD02L d2
+
+       ON d3.TABNAME = d2.TABNAME
+
+WHERE d3.ROLLNAME IS NOT NULL
+
+  AND d3.ROLLNAME <> ''
+
+  AND d2.TABCLASS IN ('TRANSP','VIEW')
+
+  AND d3.TABNAME IN (
+
+        'ADRC','ANLA','ANLB','ANLC','AUSP',
+
+        'BNKA','BUT000','BUT020','BUT021_FS',
+
+        'CABN','CAWN','CEPC','CEPCT','CRCA',
+
+        'CRHD','CSKA','CSKB','CSKS','CSKT',
+
+        'EINA','EINE','EKKO','EKPO','EQKT',
+
+        'EQUI','KLAH','KNA1','KNB1','KNB5',
+
+        'KNBK','KNKA','KNKK','KNVV','KSML',
+
+        'KSSK','LFA1','LFB1','LFB5','LFBK',
+
+        'LFC1','LFM1','MAKT','MAPL','MARA',
+
+        'MARC','MARD','MARM','MAST','MBEW',
+
+        'MCHA','MCHB','MDKP','MDTB','MDVM',
+
+        'MLAN','MVKE','PLKO','PLPO','QMEL',
+
+        'SKA1','SKAT','SKB1','STKO','STPO',
+
+        'T001','T001L','T001W','T012','T012K',
+
+        'T399A','YOMT_SBU_CBT'
+
+  )
+
+ORDER BY d3.TABNAME, d3.POSITION;
+ 
